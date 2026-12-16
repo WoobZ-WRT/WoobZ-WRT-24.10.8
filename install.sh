@@ -24,7 +24,7 @@ tr '\000' '\n' </proc/device-tree/compatible |
     grep -qx telstra,meteor2 ||
     fail UNSUPPORTED_DEVICE
 
-for C in curl unzip gzip sha256sum hexdump dd awk sed grep cut wc sync; do
+for C in curl unzip gzip sha256sum hexdump dd awk sed grep cut wc sync df mktemp cat chmod mkdir rmdir rm mv touch tr id reboot; do
     command -v "$C" >/dev/null 2>&1 ||
         fail "MISSING_COMMAND=$C"
 done
@@ -36,11 +36,24 @@ case "$M" in
     *) fail CLEAN_INSTALL_STORAGE_UNAVAILABLE ;;
 esac
 
+FREE=$(df -Pk "$M" | awk 'NR==2 {print $4}')
+
+case "$FREE" in
+    ''|*[!0-9]*) fail STORAGE_CHECK_FAILED ;;
+esac
+
+[ "$FREE" -ge 524288 ] ||
+    fail INSUFFICIENT_STORAGE_512M_REQUIRED
+
+echo "AVAILABLE_STORAGE_KB=$FREE"
+echo STORAGE_CHECK=PASS
+
 L=/tmp/woobz-installer.lock
 mkdir "$L" || fail INSTALLER_ALREADY_RUNNING
 
 D=
 RO_DEV=
+BD=
 
 cleanup() {
     if [ -n "$RO_DEV" ]; then
@@ -109,6 +122,10 @@ B=$(read_bootctrl)
 [ "${#B}" = 32 ] || fail INVALID_BOOTCTRL
 
 case "$B" in
+    *[!0-9a-f]*) fail INVALID_BOOTCTRL_HEX ;;
+esac
+
+case "$B" in
     00414230*) ;;
     *) fail INVALID_BOOTCTRL_MAGIC ;;
 esac
@@ -153,6 +170,26 @@ T="${HEADER}${RECORDS}"
 echo "CURRENT_BOOTCTRL=$B"
 echo "PLANNED_BOOTCTRL=$T"
 echo RECOVERY_BOOTCTRL=PASS
+
+hex_to_binary() {
+    HEX=$1
+    while [ -n "$HEX" ]; do
+        BYTE=$(printf '%s' "$HEX" | cut -c1-2)
+        OCT=$(printf '%03o' "$((0x$BYTE))")
+        printf "\\$OCT"
+        HEX=$(printf '%s' "$HEX" | cut -c3-)
+    done
+}
+
+hex_to_binary "$RECORDS" > "$D/bootctrl.new"
+
+[ "$(wc -c < "$D/bootctrl.new")" -eq 8 ] ||
+    fail BOOTCTRL_SIZE_MISMATCH
+
+[ "$(hexdump -v -e '1/1 "%02x"' "$D/bootctrl.new")" = "$RECORDS" ] ||
+    fail BOOTCTRL_ENCODING_FAILED
+
+echo BOOTCTRL_ENCODING=PASS
 
 DRESET="$M/woobz-slot-$TARGET-release1"
 
@@ -301,24 +338,6 @@ fi
 
 echo CLEAN_INSTALL_PREPARED=YES
 
-hex_to_binary() {
-    HEX=$1
-    while [ -n "$HEX" ]; do
-        BYTE=$(printf '%s' "$HEX" | cut -c1-2)
-        OCT=$(printf '%03o' "$((0x$BYTE))")
-        printf "\\$OCT"
-        HEX=$(printf '%s' "$HEX" | cut -c3-)
-    done
-}
-
-hex_to_binary "$RECORDS" > "$D/bootctrl.new"
-
-[ "$(wc -c < "$D/bootctrl.new")" -eq 8 ] ||
-    fail BOOTCTRL_SIZE_MISMATCH
-
-[ "$(hexdump -v -e '1/1 "%02x"' "$D/bootctrl.new")" = "$RECORDS" ] ||
-    fail BOOTCTRL_ENCODING_FAILED
-
 verify_slot
 unlock_device /dev/mmcblk0p1
 
@@ -335,6 +354,16 @@ restore_device
 
 [ "$(read_bootctrl)" = "$T" ] ||
     fail BOOTCTRL_VERIFY_FAILED
+
+"$BD" --setro /dev/mmcblk0p1
+
+[ "$("$BD" --getro /dev/mmcblk0p1)" = 1 ] ||
+    fail BOOTCTRL_PROTECTION_FAILED
+
+echo BOOTCTRL_PROTECTION=PASS
+
+[ "$(read_bootctrl)" = "$T" ] ||
+    fail FINAL_BOOTCTRL_VERIFY_FAILED
 
 echo "================================"
 echo INSTALLATION=PASS

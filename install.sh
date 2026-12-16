@@ -1,23 +1,353 @@
+
 #!/bin/sh
 set -eu
 umask 077
-[ "$(id -u)" = 0 ] || exit 1
-tr "\000" "\n" </proc/device-tree/compatible | grep -qx telstra,meteor2
-case " $(cat /proc/cmdline) " in *" bootslot=b "*) ;; *) echo UNSUPPORTED_SOURCE_FIRMWARE; exit 1;; esac
-M=$(awk '$4=="/" && $0 ~ / - ext4 \/dev\/mmcblk0p50 / && $5=="/overlay" {print $5; exit}' /proc/self/mountinfo)
-[ "$M" = /overlay ] || exit 1
+
+MODE=${1:---install-first-time}
+N=aw1000_ultra_woobz_wrt_24_10_8
+URL=https://github.com/WoobZ-WRT/WoobZ-WRT-24.10.8/releases/download/v24.10.8
+ZIP_SHA=4eeca013d797ee41d827724a6885bd7efbb1ed6b5cdb559eabe4833623a53bb0
+
+fail() {
+    echo "ERROR=$*"
+    exit 1
+}
+
+case "$MODE" in
+    --check|--install-first-time) ;;
+    *) fail INVALID_MODE ;;
+esac
+
+[ "$(id -u)" = 0 ] || fail ROOT_REQUIRED
+
+tr '\000' '\n' </proc/device-tree/compatible |
+    grep -qx telstra,meteor2 ||
+    fail UNSUPPORTED_DEVICE
+
+for C in curl unzip gzip sha256sum hexdump dd awk sed grep cut wc sync; do
+    command -v "$C" >/dev/null 2>&1 ||
+        fail "MISSING_COMMAND=$C"
+done
+
+M=$(awk '$4=="/" && $0 ~ / - ext4 \/dev\/mmcblk0p50 / && ($5=="/overlay" || $5=="/mnt/mmcblk0p50") {print $5; exit}' /proc/self/mountinfo)
+
+case "$M" in
+    /overlay|/mnt/mmcblk0p50) ;;
+    *) fail CLEAN_INSTALL_STORAGE_UNAVAILABLE ;;
+esac
+
+L=/tmp/woobz-installer.lock
+mkdir "$L" || fail INSTALLER_ALREADY_RUNNING
+
+D=
+RO_DEV=
+
+cleanup() {
+    if [ -n "$RO_DEV" ]; then
+        "$BD" --setro "$RO_DEV" || true
+    fi
+    if [ -n "$D" ]; then
+        rm -rf "$D"
+    fi
+    rmdir "$L" 2>/dev/null || true
+}
+
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
+
 D=$(mktemp -d "$M/.woobz-install.XXXXXX")
-trap 'rm -rf "$D"' EXIT
 cd "$D"
-N=aw1000_ultra_woobz_wrt_24_10_8.zip
+
+echo "================================"
+echo "WoobZ-WRT 24.10.8 Installer"
+echo "================================"
+
 echo DOWNLOADING_FIRMWARE
-curl -fL --retry 3 "https://github.com/WoobZ-WRT/WoobZ-WRT-24.10.8/releases/download/v24.10.8/$N" -o "$N"
-echo "4eeca013d797ee41d827724a6885bd7efbb1ed6b5cdb559eabe4833623a53bb0  $N" | sha256sum -c -
-unzip -q "$N"
-rm "$N"
+curl -fL --retry 3 "$URL/$N.zip" -o "$N.zip"
+
+echo "$ZIP_SHA  $N.zip" | sha256sum -c -
+unzip -q "$N.zip"
+rm "$N.zip"
+
+echo VERIFYING_PACKAGE
 sha256sum -c PACKAGE-SHA256SUMS
 sha256sum -c BLOCKDEV-SHA256SUMS
-sh detect-slot.sh
+
+P=$(sh detect-slot.sh)
+echo "$P"
+
+A=$(echo "$P" | sed -n 's/^ACTIVE_SLOT=//p')
+
+case "$A" in
+    a)
+        TARGET=b
+        BOOT=/dev/mmcblk0p39
+        SYSTEM=/dev/mmcblk0p41
+        ;;
+    b)
+        TARGET=a
+        BOOT=/dev/mmcblk0p26
+        SYSTEM=/dev/mmcblk0p28
+        ;;
+    *) fail UNKNOWN_SLOT ;;
+esac
+
 sh check-target.sh
-echo SSH_INSTALLER_CHECK=PASS
-echo FLASH=NO
+
+echo DEVICE_SLOT_DETECTION=PASS
+
+BD="$D/woobz-blockdev-arm64"
+chmod 700 "$BD"
+
+read_bootctrl() {
+    hexdump -v -s 2048 -n 16 \
+        -e '1/1 "%02x"' /dev/mmcblk0p1
+}
+
+B=$(read_bootctrl)
+
+[ "${#B}" = 32 ] || fail INVALID_BOOTCTRL
+
+case "$B" in
+    00414230*) ;;
+    *) fail INVALID_BOOTCTRL_MAGIC ;;
+esac
+
+SA=$(echo "$B" | cut -c17-24)
+SB=$(echo "$B" | cut -c25-32)
+
+validate_record() {
+    case "$1" in
+        0[0-9a-f]0[0-7]0[01]??) ;;
+        *) fail INVALID_SLOT_RECORD ;;
+    esac
+}
+
+validate_record "$SA"
+validate_record "$SB"
+
+case "$A" in
+    a) REC="$SA" ;;
+    b) REC="$SB" ;;
+esac
+
+case "$REC" in
+    0[1-9a-f]0[0-7]01??) ;;
+    *) fail RECOVERY_SLOT_NOT_CONFIRMED ;;
+esac
+
+REC_TRIES=$(echo "$REC" | cut -c3-4)
+REC_RESERVED=$(echo "$REC" | cut -c7-8)
+
+REC_NEW="0e${REC_TRIES}01${REC_RESERVED}"
+TRIAL_NEW=0f030000
+HEADER=$(echo "$B" | cut -c1-16)
+
+case "$A" in
+    a) RECORDS="${REC_NEW}${TRIAL_NEW}" ;;
+    b) RECORDS="${TRIAL_NEW}${REC_NEW}" ;;
+esac
+
+T="${HEADER}${RECORDS}"
+
+echo "CURRENT_BOOTCTRL=$B"
+echo "PLANNED_BOOTCTRL=$T"
+echo RECOVERY_BOOTCTRL=PASS
+
+DRESET="$M/woobz-slot-$TARGET-release1"
+
+check_reset_path() {
+    [ ! -L "$DRESET" ] || fail INVALID_OVERLAY_PATH
+    if [ -e "$DRESET" ]; then
+        [ -d "$DRESET" ] || fail INVALID_OVERLAY_DIRECTORY
+        for F in upper work .woobz-reset-pending; do
+            [ ! -L "$DRESET/$F" ] ||
+                fail INVALID_OVERLAY_ENTRY
+        done
+    fi
+}
+
+check_reset_path
+
+for DEV in "$SYSTEM" "$BOOT" /dev/mmcblk0p1; do
+    R=$("$BD" --getro "$DEV")
+    case "$R" in
+        0|1) ;;
+        *) fail BLOCKDEV_CHECK_FAILED ;;
+    esac
+    echo "BLOCKDEV_CHECK=$DEV:PASS"
+done
+
+echo BLOCKDEV_READY=PASS
+
+echo PREPARING_IMAGES
+
+for K in boot system; do
+    I="${N}_${K}.img"
+
+    case "$K" in
+        boot)
+            SZ=33554432
+            SUM=BOOT-SHA256SUMS
+            ;;
+        system)
+            SZ=268435456
+            SUM=SYSTEM-SHA256SUMS
+            ;;
+    esac
+
+    gzip -dc "$I.gz" > "$I.tmp"
+
+    [ "$(wc -c < "$I.tmp")" -eq "$SZ" ] ||
+        fail IMAGE_SIZE_MISMATCH
+
+    H=$(sha256sum "$I.tmp" | cut -d' ' -f1)
+    E=$(cut -d' ' -f1 "$SUM")
+
+    [ "$H" = "$E" ] || fail IMAGE_SHA256_MISMATCH
+
+    mv "$I.tmp" "$I"
+    rm "$I.gz"
+
+    echo "IMAGE=$K SIZE=$SZ VERIFIED=YES"
+done
+
+echo FIRMWARE_SHA256=PASS
+echo PREFLIGHT=PASS
+
+if [ "$MODE" = --check ]; then
+    echo SSH_INSTALLER_CHECK=PASS
+    echo FLASH=NO
+    echo REBOOT=NO
+    exit 0
+fi
+
+verify_slot() {
+    Q=$(sh detect-slot.sh)
+    [ "$Q" = "$P" ] || fail SLOT_STATE_CHANGED
+    sh check-target.sh
+    [ "$(read_bootctrl)" = "$B" ] ||
+        fail BOOTCTRL_CHANGED
+}
+
+unlock_device() {
+    DEV=$1
+    R=$("$BD" --getro "$DEV")
+
+    case "$R" in
+        1) RO_DEV="$DEV" ;;
+        0) RO_DEV= ;;
+        *) fail INVALID_READONLY_STATE ;;
+    esac
+
+    "$BD" --setrw "$DEV"
+    [ "$("$BD" --getro "$DEV")" = 0 ] ||
+        fail BLOCKDEV_UNLOCK_FAILED
+}
+
+restore_device() {
+    if [ -n "$RO_DEV" ]; then
+        "$BD" --setro "$RO_DEV"
+        [ "$("$BD" --getro "$RO_DEV")" = 1 ] ||
+            fail BLOCKDEV_RESTORE_FAILED
+        RO_DEV=
+    fi
+}
+
+for DEV in "$SYSTEM" "$BOOT" /dev/mmcblk0p1; do
+    verify_slot
+    unlock_device "$DEV"
+    restore_device
+    echo "BLOCKDEV_PREFLIGHT=$DEV:PASS"
+done
+
+write_partition() {
+    WP_DEV=$1
+    WP_IMG=$2
+
+    verify_slot
+    [ -b "$WP_DEV" ] || fail INVALID_TARGET
+
+    WP_HASH=$(sha256sum "$WP_IMG" | cut -d' ' -f1)
+
+    echo "FLASHING=$WP_DEV"
+
+    unlock_device "$WP_DEV"
+    cat "$WP_IMG" > "$WP_DEV"
+    sync
+    restore_device
+
+    WP_VERIFY=$(sha256sum "$WP_DEV" | cut -d' ' -f1)
+
+    [ "$WP_VERIFY" = "$WP_HASH" ] ||
+        fail FLASH_SHA256_MISMATCH
+
+    echo "VERIFIED=$WP_DEV"
+}
+
+write_partition "$SYSTEM" "${N}_system.img"
+write_partition "$BOOT" "${N}_boot.img"
+
+echo FLASHING=PASS
+echo FLASH_VERIFY=PASS
+
+verify_slot
+check_reset_path
+
+if [ -e "$DRESET" ]; then
+    touch "$DRESET/.woobz-reset-pending"
+    sync
+fi
+
+echo CLEAN_INSTALL_PREPARED=YES
+
+hex_to_binary() {
+    HEX=$1
+    while [ -n "$HEX" ]; do
+        BYTE=$(printf '%s' "$HEX" | cut -c1-2)
+        OCT=$(printf '%03o' "$((0x$BYTE))")
+        printf "\\$OCT"
+        HEX=$(printf '%s' "$HEX" | cut -c3-)
+    done
+}
+
+hex_to_binary "$RECORDS" > "$D/bootctrl.new"
+
+[ "$(wc -c < "$D/bootctrl.new")" -eq 8 ] ||
+    fail BOOTCTRL_SIZE_MISMATCH
+
+[ "$(hexdump -v -e '1/1 "%02x"' "$D/bootctrl.new")" = "$RECORDS" ] ||
+    fail BOOTCTRL_ENCODING_FAILED
+
+verify_slot
+unlock_device /dev/mmcblk0p1
+
+[ "$(read_bootctrl)" = "$B" ] ||
+    fail BOOTCTRL_CHANGED
+
+dd if="$D/bootctrl.new" \
+    of=/dev/mmcblk0p1 \
+    bs=1 seek=2056 count=8 \
+    conv=notrunc
+
+sync
+restore_device
+
+[ "$(read_bootctrl)" = "$T" ] ||
+    fail BOOTCTRL_VERIFY_FAILED
+
+echo "================================"
+echo INSTALLATION=PASS
+echo TRIAL_BOOT=PREPARED
+echo "TARGET_SLOT=$TARGET"
+echo "RECOVERY_SLOT=$A"
+echo RECOVERY_SLOT_PRESERVED=YES
+echo SIGNATURE_PRESERVED=YES
+echo AUTO_REBOOT=YES
+echo "================================"
+
+cleanup
+trap - EXIT HUP INT TERM
+
+sync
+reboot

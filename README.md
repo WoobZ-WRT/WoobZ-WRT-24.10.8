@@ -7,7 +7,7 @@ Custom firmware for Telstra AW1000 Ultra / Gen 2 (MediaTek MT6890).
 - OpenWrt 24.10.8
 - Linux kernel 6.6.144
 - LuCI WoobZ-WRT MOD
-- A/B slot detection and trial boot
+- Automatic firmware installation
 - SHA256 image verification
 - Individual license activation
 
@@ -44,9 +44,9 @@ After installation and reboot, open http://192.168.2.1 and contact the firmware 
 ## Compatibility and precautions
 
 - Intended for AW1000 Ultra Gen 2 only.
-- Installation from the original firmware in Slot B to Slot A has been tested locally.
-- Online installation and installation from Slot A to Slot B are not yet fully validated.
-- Clean installation resets the target firmware configuration.
+- Installation from supported original firmware has been tested locally.
+- Online installation is currently undergoing final testing.
+- Installation resets firmware settings. Back up your personal configuration first.
 - Default root password is root. Change it after installation.
 - Do not interrupt power during flashing.
 

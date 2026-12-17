@@ -5,8 +5,9 @@ umask 077
 
 MODE=${1:---install-first-time}
 N=aw1000_ultra_woobz_wrt_24_10_8
-URL=https://github.com/WoobZ-WRT/WoobZ-WRT-24.10.8/releases/download/v24.10.8
-ZIP_SHA=4eeca013d797ee41d827724a6885bd7efbb1ed6b5cdb559eabe4833623a53bb0
+ZIP_NAME=aw1000_ultra_woobz_wrt_24_10_8_universal_rc1
+URL=https://github.com/WoobZ-WRT/WoobZ-WRT-24.10.8/releases/download/v24.10.8-universal-rc1
+ZIP_SHA=2f298a7d52ec9582761d04a28c6adc30e11b36ae93566d9503a8331b6aea521f
 
 fail() {
     echo "ERROR=$*"
@@ -136,7 +137,7 @@ if [ -z "$M" ]; then
                 UD_HELPER_DIR=$(mktemp -d /tmp/woobz-blockdev.XXXXXX)
                 UD_BD="$UD_HELPER_DIR/blockdev"
 
-                curl -fL --retry 3                     "https://raw.githubusercontent.com/WoobZ-WRT/WoobZ-WRT-24.10.8/main/woobz-blockdev-arm64"                     -o "$UD_BD"
+                curl -fL --retry 3                     "https://github.com/WoobZ-WRT/WoobZ-WRT-24.10.8/releases/download/v24.10.8-universal-rc1/woobz-blockdev-arm64"                     -o "$UD_BD"
 
                 echo "8946c279d81baed88d1b0d804a867e67851b0df4228488b916145fb074871cb7  $UD_BD" |
                     sha256sum -c -
@@ -207,20 +208,17 @@ echo "WoobZ-WRT 24.10.8 Installer"
 echo "================================"
 
 echo DOWNLOADING_FIRMWARE
-curl -fL --retry 3 "$URL/$N.zip" -o "$N.zip"
+curl -fL --retry 3 "$URL/$ZIP_NAME.zip" -o "$ZIP_NAME.zip"
 
-echo "$ZIP_SHA  $N.zip" | sha256sum -c -
-unzip -q "$N.zip"
-rm "$N.zip"
+echo "$ZIP_SHA  $ZIP_NAME.zip" | sha256sum -c -
+unzip -q "$ZIP_NAME.zip"
+rm "$ZIP_NAME.zip"
 
 echo VERIFYING_PACKAGE
 sha256sum -c PACKAGE-SHA256SUMS
 sha256sum -c BLOCKDEV-SHA256SUMS
 
-grep -qx 'check 50 user_data 28344192' detect-slot.sh ||
-    fail UNEXPECTED_SLOT_CHECK_FORMAT
-
-sed 's/^check 50 user_data 28344192$/grep -qx PARTNAME=user_data \/sys\/class\/block\/mmcblk0p50\/uevent || exit 1/'     detect-slot.sh > detect-slot-compatible.sh
+cp detect-slot.sh detect-slot-compatible.sh
 
 sh -n detect-slot-compatible.sh ||
     fail SLOT_CHECK_SYNTAX_FAILED

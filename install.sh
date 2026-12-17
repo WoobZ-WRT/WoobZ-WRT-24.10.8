@@ -29,12 +29,104 @@ for C in curl unzip gzip sha256sum hexdump dd awk sed grep cut wc sync df mktemp
         fail "MISSING_COMMAND=$C"
 done
 
-M=$(awk '$4=="/" && $0 ~ / - ext4 \/dev\/mmcblk0p50 / && ($5=="/overlay" || $5=="/mnt/mmcblk0p50") {print $5; exit}' /proc/self/mountinfo)
+L=/tmp/woobz-installer.lock
+mkdir "$L" || fail INSTALLER_ALREADY_RUNNING
+
+D=
+RO_DEV=
+BD=
+M=
+OWN_MOUNT=0
+MOUNT_DIR=
+
+cleanup() {
+    if [ -n "$RO_DEV" ]; then
+        "$BD" --setro "$RO_DEV" || true
+    fi
+    cd /
+    if [ -n "$D" ]; then
+        rm -rf "$D"
+    fi
+    if [ "$OWN_MOUNT" = 1 ]; then
+        if umount "$MOUNT_DIR"; then
+            OWN_MOUNT=0
+        else
+            echo STORAGE_UNMOUNT_WARNING
+        fi
+    fi
+    if [ "$OWN_MOUNT" = 0 ] && [ -n "$MOUNT_DIR" ]; then
+        rmdir "$MOUNT_DIR" 2>/dev/null || true
+    fi
+    rmdir "$L" 2>/dev/null || true
+}
+
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
+
+
+UD=/dev/mmcblk0p50
+US=/sys/class/block/mmcblk0p50
+
+[ -b "$UD" ] || fail USERDATA_DEVICE_MISSING
+
+grep -qx 'PARTNAME=user_data' "$US/uevent" ||
+    fail INVALID_USERDATA_PARTITION
+
+MM=$(cat "$US/dev")
+
+M=$(awk -v dev="$MM" '
+    $3==dev && $4=="/" &&
+    $0 ~ / - ext4 / &&
+    $6 ~ /(^|,)rw(,|$)/ {
+        print $5
+        exit
+    }
+' /proc/self/mountinfo)
+
+if [ -z "$M" ]; then
+    if awk -v dev="$MM" '
+        $3==dev { found=1 }
+        END { exit !found }
+    ' /proc/self/mountinfo; then
+        fail USERDATA_ALREADY_MOUNTED_UNSUPPORTED
+    fi
+
+    for C in mount umount blkid; do
+        command -v "$C" >/dev/null 2>&1 ||
+            fail "MISSING_COMMAND=$C"
+    done
+
+    [ "$(cat "$US/ro")" = 0 ] ||
+        fail USERDATA_READONLY
+
+    blkid "$UD" | grep -q 'TYPE="ext4"' ||
+        fail USERDATA_FILESYSTEM_UNSUPPORTED
+
+    MOUNT_DIR=$(mktemp -d /tmp/woobz-userdata.XXXXXX)
+
+    mount -t ext4 -o rw,noatime "$UD" "$MOUNT_DIR" ||
+        fail USERDATA_MOUNT_FAILED
+
+    OWN_MOUNT=1
+    M="$MOUNT_DIR"
+fi
 
 case "$M" in
-    /overlay|/mnt/mmcblk0p50) ;;
-    *) fail CLEAN_INSTALL_STORAGE_UNAVAILABLE ;;
+    /|*\\*) fail INVALID_STORAGE_MOUNT ;;
+    /*) ;;
+    *) fail INVALID_STORAGE_MOUNT ;;
 esac
+
+awk -v dev="$MM" -v mp="$M" '
+    $3==dev && $4=="/" && $5==mp &&
+    $0 ~ / - ext4 / &&
+    $6 ~ /(^|,)rw(,|$)/ { found=1 }
+    END { exit !found }
+' /proc/self/mountinfo ||
+    fail USERDATA_MOUNT_VERIFY_FAILED
+
+[ -d "$M" ] || fail STORAGE_DIRECTORY_MISSING
+[ -w "$M" ] || fail STORAGE_NOT_WRITABLE
 
 FREE=$(df -Pk "$M" | awk 'NR==2 {print $4}')
 
@@ -45,28 +137,9 @@ esac
 [ "$FREE" -ge 524288 ] ||
     fail INSUFFICIENT_STORAGE_512M_REQUIRED
 
+echo "STORAGE_PATH=$M"
 echo "AVAILABLE_STORAGE_KB=$FREE"
 echo STORAGE_CHECK=PASS
-
-L=/tmp/woobz-installer.lock
-mkdir "$L" || fail INSTALLER_ALREADY_RUNNING
-
-D=
-RO_DEV=
-BD=
-
-cleanup() {
-    if [ -n "$RO_DEV" ]; then
-        "$BD" --setro "$RO_DEV" || true
-    fi
-    if [ -n "$D" ]; then
-        rm -rf "$D"
-    fi
-    rmdir "$L" 2>/dev/null || true
-}
-
-trap cleanup EXIT
-trap 'exit 1' HUP INT TERM
 
 D=$(mktemp -d "$M/.woobz-install.XXXXXX")
 cd "$D"

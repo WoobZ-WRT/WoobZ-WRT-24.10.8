@@ -217,7 +217,17 @@ echo VERIFYING_PACKAGE
 sha256sum -c PACKAGE-SHA256SUMS
 sha256sum -c BLOCKDEV-SHA256SUMS
 
-P=$(sh detect-slot.sh)
+grep -qx 'check 50 user_data 28344192' detect-slot.sh ||
+    fail UNEXPECTED_SLOT_CHECK_FORMAT
+
+sed 's/^check 50 user_data 28344192$/grep -qx PARTNAME=user_data \/sys\/class\/block\/mmcblk0p50\/uevent || exit 1/'     detect-slot.sh > detect-slot-compatible.sh
+
+sh -n detect-slot-compatible.sh ||
+    fail SLOT_CHECK_SYNTAX_FAILED
+
+P=$(sh detect-slot-compatible.sh) ||
+    fail DEVICE_SLOT_DETECTION_FAILED
+
 echo "$P"
 
 A=$(echo "$P" | sed -n 's/^ACTIVE_SLOT=//p')
@@ -393,7 +403,8 @@ if [ "$MODE" = --check ]; then
 fi
 
 verify_slot() {
-    Q=$(sh detect-slot.sh)
+    Q=$(sh detect-slot-compatible.sh) ||
+        fail DEVICE_SLOT_RECHECK_FAILED
     [ "$Q" = "$P" ] || fail SLOT_STATE_CHANGED
     sh check-target.sh
     [ "$(read_bootctrl)" = "$B" ] ||

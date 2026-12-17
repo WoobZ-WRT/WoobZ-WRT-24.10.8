@@ -38,6 +38,11 @@ BD=
 M=
 OWN_MOUNT=0
 MOUNT_DIR=
+UD_RESTORE=0
+UD_BD=
+UD_HELPER_DIR=
+UD=/dev/mmcblk0p50
+US=/sys/class/block/mmcblk0p50
 
 cleanup() {
     if [ -n "$RO_DEV" ]; then
@@ -57,7 +62,26 @@ cleanup() {
     if [ "$OWN_MOUNT" = 0 ] && [ -n "$MOUNT_DIR" ]; then
         rmdir "$MOUNT_DIR" 2>/dev/null || true
     fi
+    if [ "$UD_RESTORE" = 1 ]; then
+        if [ "$OWN_MOUNT" = 0 ]; then
+            if "$UD_BD" --setro "$UD" &&
+                [ "$(cat "$US/ro")" = 1 ]; then
+                UD_RESTORE=0
+                echo USERDATA_PROTECTION_RESTORED=YES
+            else
+                echo ERROR=USERDATA_PROTECTION_RESTORE_FAILED
+                return 1
+            fi
+        else
+            echo ERROR=USERDATA_STILL_MOUNTED
+            return 1
+        fi
+    fi
+    if [ -n "$UD_HELPER_DIR" ]; then
+        rm -rf "$UD_HELPER_DIR"
+    fi
     rmdir "$L" 2>/dev/null || true
+    [ "$OWN_MOUNT" = 0 ]
 }
 
 trap cleanup EXIT
@@ -96,11 +120,45 @@ if [ -z "$M" ]; then
             fail "MISSING_COMMAND=$C"
     done
 
-    [ "$(cat "$US/ro")" = 0 ] ||
-        fail USERDATA_READONLY
-
     blkid "$UD" | grep -q 'TYPE="ext4"' ||
         fail USERDATA_FILESYSTEM_UNSUPPORTED
+
+    [ "$(cat /sys/class/block/mmcblk0/ro)" = 0 ] ||
+        fail EMMC_READONLY
+
+    case "$(cat "$US/ro")" in
+        0) ;;
+        1)
+            if command -v blockdev >/dev/null 2>&1 &&
+                [ "$(blockdev --getro "$UD" 2>/dev/null)" = 1 ]; then
+                UD_BD=$(command -v blockdev)
+            else
+                UD_HELPER_DIR=$(mktemp -d /tmp/woobz-blockdev.XXXXXX)
+                UD_BD="$UD_HELPER_DIR/blockdev"
+
+                curl -fL --retry 3                     "https://raw.githubusercontent.com/WoobZ-WRT/WoobZ-WRT-24.10.8/main/woobz-blockdev-arm64"                     -o "$UD_BD"
+
+                echo "8946c279d81baed88d1b0d804a867e67851b0df4228488b916145fb074871cb7  $UD_BD" |
+                    sha256sum -c -
+
+                chmod 700 "$UD_BD"
+            fi
+
+            [ "$("$UD_BD" --getro "$UD")" = 1 ] ||
+                fail USERDATA_BLOCKDEV_CHECK_FAILED
+
+            UD_RESTORE=1
+
+            "$UD_BD" --setrw "$UD" ||
+                fail USERDATA_UNLOCK_FAILED
+
+            [ "$(cat "$US/ro")" = 0 ] ||
+                fail USERDATA_UNLOCK_VERIFY_FAILED
+
+            echo USERDATA_UNLOCK=PASS
+            ;;
+        *) fail INVALID_USERDATA_RO_STATE ;;
+    esac
 
     MOUNT_DIR=$(mktemp -d /tmp/woobz-userdata.XXXXXX)
 
@@ -326,6 +384,8 @@ echo FIRMWARE_SHA256=PASS
 echo PREFLIGHT=PASS
 
 if [ "$MODE" = --check ]; then
+    cleanup || fail STORAGE_CLEANUP_FAILED
+    trap - EXIT HUP INT TERM
     echo SSH_INSTALLER_CHECK=PASS
     echo FLASH=NO
     echo REBOOT=NO
@@ -448,7 +508,7 @@ echo SIGNATURE_PRESERVED=YES
 echo AUTO_REBOOT=YES
 echo "================================"
 
-cleanup
+cleanup || fail STORAGE_CLEANUP_FAILED
 trap - EXIT HUP INT TERM
 
 sync

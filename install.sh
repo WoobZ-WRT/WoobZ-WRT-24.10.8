@@ -14,6 +14,105 @@ fail() {
     exit 1
 }
 
+
+# BEGIN WOOBZ AUTHENTICATION ADDITION
+
+AUTH_URL=https://woobz-firmware-auth.nolattitudee.workers.dev
+AUTH_TOKEN=${2:-}
+AUTH_DOH=0
+
+auth_validate_token() {
+    [ "${#AUTH_TOKEN}" -eq 43 ] ||
+        fail AUTHORIZATION_REQUIRED
+
+    case "$AUTH_TOKEN" in
+        *[!A-Za-z0-9_-]*)
+            fail INVALID_AUTHORIZATION_FORMAT
+            ;;
+    esac
+}
+
+auth_curl() {
+    if [ "$AUTH_DOH" = 1 ]; then
+        curl -q -4 \
+            --doh-url https://dns.google/dns-query \
+            "$@"
+    else
+        curl -q -4 "$@"
+    fi
+}
+
+auth_check_connection() {
+    echo CHECKING_AUTH_SERVER
+
+    if AUTH_HEALTH=$(auth_curl -fsS \
+        --connect-timeout 8 \
+        --max-time 15 \
+        "$AUTH_URL/health")
+    then
+        AUTH_DOH=0
+    else
+        echo AUTH_DNS_FALLBACK=DOH
+        AUTH_DOH=1
+
+        AUTH_HEALTH=$(auth_curl -fsS \
+            --connect-timeout 8 \
+            --max-time 20 \
+            "$AUTH_URL/health") ||
+            fail AUTH_SERVER_UNREACHABLE
+    fi
+
+    case "$AUTH_HEALTH" in
+        *'"ready":true'*) ;;
+        *) fail AUTH_SERVER_NOT_READY ;;
+    esac
+
+    case "$AUTH_HEALTH" in
+        *'"firmware":"rc1"'*) ;;
+        *) fail AUTH_SERVER_FIRMWARE_MISMATCH ;;
+    esac
+
+    echo AUTH_SERVER_CONNECTION=PASS
+}
+
+auth_download_firmware() {
+    echo VERIFYING_BUYER_AUTHORIZATION
+
+    if ! AUTH_HTTP=$(
+        printf 'header = "Authorization: Bearer %s"\n' \
+            "$AUTH_TOKEN" |
+        auth_curl \
+            --config - \
+            --show-error \
+            --progress-bar \
+            --connect-timeout 15 \
+            --max-time 900 \
+            -X POST \
+            -o "$ZIP_NAME.zip" \
+            -w '%{http_code}' \
+            "$AUTH_URL/v1/download"
+    ); then
+        unset AUTH_TOKEN
+        fail AUTHORIZED_DOWNLOAD_CONNECTION_FAILED
+    fi
+
+    unset AUTH_TOKEN
+
+    case "$AUTH_HTTP" in
+        200)
+            echo BUYER_AUTHORIZATION=PASS
+            ;;
+        401|403)
+            fail BUYER_AUTHORIZATION_DENIED
+            ;;
+        *)
+            fail "AUTH_SERVER_HTTP_$AUTH_HTTP"
+            ;;
+    esac
+}
+
+# END WOOBZ AUTHENTICATION ADDITION
+
 case "$MODE" in
     --check|--install-first-time) ;;
     *) fail INVALID_MODE ;;
@@ -29,6 +128,9 @@ for C in curl unzip gzip sha256sum hexdump dd awk sed grep cut wc sync df mktemp
     command -v "$C" >/dev/null 2>&1 ||
         fail "MISSING_COMMAND=$C"
 done
+
+auth_validate_token
+auth_check_connection
 
 L=/tmp/woobz-installer.lock
 mkdir "$L" || fail INSTALLER_ALREADY_RUNNING
@@ -208,7 +310,7 @@ echo "WoobZ-WRT 24.10.8 Installer"
 echo "================================"
 
 echo DOWNLOADING_FIRMWARE
-curl -fL --retry 3 "$URL/$ZIP_NAME.zip" -o "$ZIP_NAME.zip"
+auth_download_firmware
 
 echo "$ZIP_SHA  $ZIP_NAME.zip" | sha256sum -c -
 unzip -q "$ZIP_NAME.zip"

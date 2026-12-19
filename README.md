@@ -13,31 +13,33 @@ Custom firmware for Telstra AW1000 Ultra / Gen 2 (MediaTek MT6890).
 
 ## Download
 
-[Firmware Release v24.10.8](https://github.com/WoobZ-WRT/WoobZ-WRT-24.10.8/releases/tag/v24.10.8)
+[AW1000 Ultra Universal RC1](https://github.com/WoobZ-WRT/WoobZ-WRT-24.10.8/releases/tag/v24.10.8-universal-rc1)
+
+Public firmware archives are protected using AES-256 encryption.
+
+Authorized automatic installation uses an individual buyer-specific download token.
 
 ## Online installation via Termux
 
 Connect directly to the modem. Back up your personal configuration first. Keep the modem powered throughout installation.
 
-### Install dependencies
+Install SSH support in Termux:
 
-```bash
-pkg install -y curl python openssh coreutils gzip bash
-```
+    pkg install -y openssh
 
-### Check compatibility without flashing
+Contact the firmware provider for your personalized installation command.
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/WoobZ-WRT/WoobZ-WRT-24.10.8/main/install.sh -o install.sh && bash install.sh 192.168.2.1 --check
-```
+Copy and execute the complete command provided to you. Your authorization token is already included.
 
-### Install firmware
+No manual ZIP password is required.
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/WoobZ-WRT/WoobZ-WRT-24.10.8/main/install.sh -o install.sh && bash install.sh 192.168.2.1 --install-first-time
-```
+Enter the current modem root password only if SSH authentication requires it. Verify the SSH host fingerprint before accepting it.
 
-Enter the current modem root password when requested. Verify the SSH host fingerprint before accepting it.
+The installer automatically authenticates the download and verifies the original firmware checksums.
+
+Do not share your installation command or authorization token.
+
+A compatibility check is available from the provider. Successful authorized downloads consume a download allowance.
 
 After installation and reboot, open http://192.168.2.1 and contact the firmware provider for license activation.
 

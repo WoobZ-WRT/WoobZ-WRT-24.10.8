@@ -1,1 +1,23 @@
-{"product":"WoobZ-WRT","device":"mt6890-meteor2","openwrt":"24.10.8","kernel":"6.6.144","version":"R15","build":1500,"channel":"stable","update_available":false,"changelog":"Initial OTA baseline"}
+{
+  "product": "WoobZ-WRT",
+  "device": "mt6890-meteor2",
+  "openwrt": "24.10.8",
+  "kernel": "6.6.144",
+  "version": "R16-RC2",
+  "build": 1601,
+  "channel": "stable",
+  "update_available": true,
+  "release_url": "https://github.com/WoobZ-WRT/WoobZ-WRT-24.10.8/releases/tag/v24.10.8-universal-rc2",
+  "embedded_build": 1601,
+  "package_name": "aw1000_ultra_woobz_wrt_24_10_8_universal_rc2_final.zip",
+  "package_size": 93384461,
+  "package_sha256": "3c693525899123d5316b9c0042c5fdd48db30d2f5ae12d36ff42088dd8c1c329",
+  "encrypted_name": "WoobZ-WRT-24.10.8-UNIVERSAL-RC2-AES256.zip",
+  "encrypted_size": 93384753,
+  "encrypted_sha256": "cc66ee0917e1a2d1d2e4338a8ea1b1240168919e4110a1d7bc9eceeacdf2b066",
+  "boot_sha256": "b460a88caf2f7f04eaa09185dbf0bc9e581973e031df7783487dc86a8c779c1e",
+  "boot_size": 33554432,
+  "system_sha256": "b847f02cc6883d042b079f05ec8c7465e331fb6420b45d99483f9e5673a5784b",
+  "system_size": 268435456,
+  "changelog": "AW1000 Ultra WoobZ-WRT 24.10.8 RC2 Final\n\nBuild 1601 / Linux 6.6.144\n\n- USB host, VBUS, storage and automount improvements\n- Native lockband and automatic restoration\n- IMS/VoLTE registration improvements\n- Preserved 2.5GbE Ethernet support\n- Passwall and Passwall2 preserved\n- Universal A/B userdata compatibility improvements\n\nInstallation: authorized firmware package and compatible installer required. Combined final image and RC1-to-RC2 upgrade testing pending. Preserve a working recovery slot.\n\nRelease: https://github.com/WoobZ-WRT/WoobZ-WRT-24.10.8/releases/tag/v24.10.8-universal-rc2"
+}

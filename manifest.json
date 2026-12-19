@@ -9,7 +9,7 @@
   "update_available": true,
   "release_url": "https://github.com/WoobZ-WRT/WoobZ-WRT-24.10.8/releases/tag/v24.10.8-universal-rc2",
   "embedded_build": 1601,
-  "package_name": "aw1000_ultra_woobz_wrt_24_10_8_universal_rc2_final.zip",
+  "package_name": "aw1000_ultra_woobz_wrt_24_10_8_universal_rc2.zip",
   "package_size": 93384461,
   "package_sha256": "3c693525899123d5316b9c0042c5fdd48db30d2f5ae12d36ff42088dd8c1c329",
   "encrypted_name": "WoobZ-WRT-24.10.8-UNIVERSAL-RC2-AES256.zip",
@@ -19,5 +19,5 @@
   "boot_size": 33554432,
   "system_sha256": "b847f02cc6883d042b079f05ec8c7465e331fb6420b45d99483f9e5673a5784b",
   "system_size": 268435456,
-  "changelog": "AW1000 Ultra WoobZ-WRT 24.10.8 RC2 Final\n\nBuild 1601 / Linux 6.6.144\n\n- USB host, VBUS, storage and automount improvements\n- Native lockband and automatic restoration\n- IMS/VoLTE registration improvements\n- Preserved 2.5GbE Ethernet support\n- Passwall and Passwall2 preserved\n- Universal A/B userdata compatibility improvements\n\nInstallation: authorized firmware package and compatible installer required. Combined final image and RC1-to-RC2 upgrade testing pending. Preserve a working recovery slot.\n\nRelease: https://github.com/WoobZ-WRT/WoobZ-WRT-24.10.8/releases/tag/v24.10.8-universal-rc2"
+  "changelog": "AW1000 Ultra WoobZ-WRT 24.10.8 RC2\n\nBuild 1601 / Linux 6.6.144\n\n- USB host, VBUS, storage and automount improvements\n- Native lockband and automatic restoration\n- IMS/VoLTE registration improvements\n- Preserved 2.5GbE Ethernet support\n- Passwall and Passwall2 preserved\n- Universal A/B userdata compatibility improvements\n\nInstallation: authorized firmware package and compatible installer required. Combined firmware image and RC1-to-RC2 upgrade testing pending. Preserve a working recovery slot.\n\nRelease: https://github.com/WoobZ-WRT/WoobZ-WRT-24.10.8/releases/tag/v24.10.8-universal-rc2"
 }

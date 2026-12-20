@@ -5,9 +5,9 @@ umask 077
 
 MODE=${1:---install-first-time}
 N=aw1000_ultra_woobz_wrt_24_10_8
-ZIP_NAME=aw1000_ultra_woobz_wrt_24_10_8_rc1_ota_license
+ZIP_NAME=aw1000_ultra_woobz_wrt_24_10_8_rc1_ota_restored
 URL=https://github.com/WoobZ-WRT/WoobZ-WRT-24.10.8/releases/download/v24.10.8-universal-rc1
-ZIP_SHA=c7b915d12f6aa971b7ff0383a7a82018e54901c7a068113c8068b08c748a85d2
+ZIP_SHA=dea4a23a2d7adf4e1ff5ea1c2d8a683d8610737d1acbf84d51bfd6f730250108
 
 fail() {
     echo "ERROR=$*"
@@ -583,103 +583,10 @@ echo FLASH_VERIFY=PASS
 verify_slot
 check_reset_path
 
-NEXT=$(mktemp -d "$M/.woobz-rc1-overlay.XXXXXX")
-
-mkdir -p \
-    "$NEXT/upper/usr/libexec/woobz/rc2" \
-    "$NEXT/upper/etc/init.d" \
-    "$NEXT/upper/etc/rc.d" \
-    "$NEXT/work"
-
-chmod 755 \
-    "$NEXT" \
-    "$NEXT/upper" \
-    "$NEXT/work" \
-    "$NEXT/upper/usr" \
-    "$NEXT/upper/usr/libexec" \
-    "$NEXT/upper/usr/libexec/woobz" \
-    "$NEXT/upper/etc" \
-    "$NEXT/upper/etc/init.d" \
-    "$NEXT/upper/etc/rc.d"
-
-R="$NEXT/upper/usr/libexec/woobz/rc2"
-
-chmod 700 "$R"
-
-
-
-cat > "$NEXT/upper/etc/init.d/woobz-ota-state" <<'INIT'
-#!/bin/sh /etc/rc.common
-
-START=11
-
-start() {
-    [ "$(cat /etc/woobz/ota/build)" = 1500 ] ||
-        return 0
-
-    umask 077
-
-    D=/tmp/woobz-ota-state
-
-    [ ! -L "$D" ] || return 1
-
-    mkdir -p "$D" || return 1
-
-    chmod 700 "$D" || return 1
-
-    [ ! -L "$D/state" ] || return 1
-
-    if [ ! -e "$D/state" ]; then
-        echo IDLE > "$D/state"
-    fi
-}
-INIT
-
-chmod 755 "$NEXT/upper/etc/init.d/woobz-ota-state"
-
-ln -s ../init.d/woobz-ota-state \
-    "$NEXT/upper/etc/rc.d/S11woobz-ota-state"
-
-sh -n "$NEXT/upper/etc/init.d/woobz-ota-state"
-
-check_reset_path
-
-verify_slot
-
-sync
-
-PREVIOUS=
-
 if [ -e "$DRESET" ]; then
-    PREVIOUS=$(mktemp -d \
-        "$M/.woobz-previous-slot-$TARGET.XXXXXX")
-
-    rmdir "$PREVIOUS"
-
-    mv "$DRESET" "$PREVIOUS" ||
-        fail PREVIOUS_OVERLAY_BACKUP_FAILED
-
-    chmod 700 "$PREVIOUS"
+    touch "$DRESET/.woobz-reset-pending"
+    sync
 fi
-
-if ! mv "$NEXT" "$DRESET"; then
-    if [ -n "$PREVIOUS" ]; then
-        mv "$PREVIOUS" "$DRESET" || true
-    fi
-
-    fail OTA_OVERLAY_PROVISION_FAILED
-fi
-
-test ! -e "$DRESET/.woobz-reset-pending" ||
-    fail UNEXPECTED_RESET_MARKER
-
-test ! -e "$DRESET/upper/usr/libexec/woobz/rc2/rc2-token"
-
-sync
-
-echo OTA_LICENSE_AUTHORIZATION=BUILT_IN
-echo OTA_BOOT_STATE_SERVICE=YES
-echo TARGET_OVERLAY_PREPARED=YES
 
 echo CLEAN_INSTALL_PREPARED=YES
 

@@ -5,9 +5,9 @@ umask 077
 
 MODE=${1:---install-first-time}
 N=aw1000_ultra_woobz_wrt_24_10_8
-ZIP_NAME=aw1000_ultra_woobz_wrt_24_10_8_rc1_ota_fix1
+ZIP_NAME=aw1000_ultra_woobz_wrt_24_10_8_rc1_ota_license
 URL=https://github.com/WoobZ-WRT/WoobZ-WRT-24.10.8/releases/download/v24.10.8-universal-rc1
-ZIP_SHA=10b7358414f7cec42940f6e5ccf60cdbf2f963dde2ee39f6499995585f310297
+ZIP_SHA=c7b915d12f6aa971b7ff0383a7a82018e54901c7a068113c8068b08c748a85d2
 
 fail() {
     echo "ERROR=$*"
@@ -18,29 +18,7 @@ fail() {
 # BEGIN WOOBZ AUTHENTICATION ADDITION
 
 AUTH_URL=https://woobz-firmware-auth.nolattitudee.workers.dev
-AUTH_TOKEN=${2:-}
 AUTH_DOH=0
-
-auth_validate_token() {
-    if [ -z "$AUTH_TOKEN" ]; then
-        echo
-        printf 'Masukkan token pembelian: ' >&2
-
-        IFS= read -r AUTH_TOKEN ||
-            fail AUTHORIZATION_REQUIRED
-
-        echo
-    fi
-
-    [ "${#AUTH_TOKEN}" -eq 43 ] ||
-        fail AUTHORIZATION_REQUIRED
-
-    case "$AUTH_TOKEN" in
-        *[!A-Za-z0-9_-]*)
-            fail INVALID_AUTHORIZATION_FORMAT
-            ;;
-    esac
-}
 
 auth_curl() {
     if [ "$AUTH_DOH" = 1 ]; then
@@ -86,63 +64,24 @@ auth_check_connection() {
 }
 
 auth_download_firmware() {
-    echo VERIFYING_BUYER_AUTHORIZATION
+    echo DOWNLOADING_RC1
 
-    if ! AUTH_HTTP=$(
-        printf 'header = "Authorization: Bearer %s"\n' \
-            "$AUTH_TOKEN" |
+    AUTH_HTTP=$(
         auth_curl \
-            --config - \
             --show-error \
             --progress-bar \
             --connect-timeout 15 \
             --max-time 900 \
             -X POST \
-            -H "X-WoobZ-Install-Mode: $MODE" \
-            -D "$D/rc1-response.headers" \
             -o "$ZIP_NAME.zip" \
             -w '%{http_code}' \
-            "$AUTH_URL/v1/rc1-ota/download"
-    ); then
-        unset AUTH_TOKEN
-        fail AUTHORIZED_DOWNLOAD_CONNECTION_FAILED
-    fi
+            "$AUTH_URL/v1/rc1-open/download"
+    ) || fail FIRMWARE_DOWNLOAD_FAILED
 
-    unset AUTH_TOKEN
+    [ "$AUTH_HTTP" = 200 ] ||
+        fail "AUTH_SERVER_HTTP_$AUTH_HTTP"
 
-    case "$AUTH_HTTP" in
-        200)
-            echo BUYER_AUTHORIZATION=PASS
-
-            if [ "$MODE" = --install-first-time ]; then
-                OTA_TOKEN=$(awk '
-                    tolower($1)=="x-woobz-ota-token:" {
-                        sub(/\r$/, "", $2)
-                        print $2
-                    }
-                ' "$D/rc1-response.headers")
-
-                [ "${#OTA_TOKEN}" -eq 43 ] ||
-                    fail OTA_GRANT_MISSING
-
-                case "$OTA_TOKEN" in
-                    *[!A-Za-z0-9_-]*)
-                        fail INVALID_OTA_GRANT
-                        ;;
-                esac
-
-                echo OTA_GRANT_RECEIVED=YES
-            fi
-
-            rm -f "$D/rc1-response.headers"
-            ;;
-        401|403)
-            fail BUYER_AUTHORIZATION_DENIED
-            ;;
-        *)
-            fail "AUTH_SERVER_HTTP_$AUTH_HTTP"
-            ;;
-    esac
+    echo RC1_DOWNLOAD=PASS
 }
 
 # END WOOBZ AUTHENTICATION ADDITION
@@ -163,7 +102,6 @@ for C in ln curl unzip gzip sha256sum hexdump dd awk sed grep cut wc sync df mkt
         fail "MISSING_COMMAND=$C"
 done
 
-auth_validate_token
 auth_check_connection
 
 L=/tmp/woobz-installer.lock
@@ -668,14 +606,7 @@ R="$NEXT/upper/usr/libexec/woobz/rc2"
 
 chmod 700 "$R"
 
-printf '%s' "$OTA_TOKEN" > "$R/rc2-token"
 
-printf '%s\n' RC2_SAME_SLOT_AUTHORIZED \
-    > "$R/rc2-arm"
-
-chmod 600 "$R/rc2-token" "$R/rc2-arm"
-
-unset OTA_TOKEN
 
 cat > "$NEXT/upper/etc/init.d/woobz-ota-state" <<'INIT'
 #!/bin/sh /etc/rc.common
@@ -742,12 +673,11 @@ fi
 test ! -e "$DRESET/.woobz-reset-pending" ||
     fail UNEXPECTED_RESET_MARKER
 
-test "$(wc -c < "$DRESET/upper/usr/libexec/woobz/rc2/rc2-token")" \
-    = 43
+test ! -e "$DRESET/upper/usr/libexec/woobz/rc2/rc2-token"
 
 sync
 
-echo OTA_TOKEN_PROVISIONED=YES
+echo OTA_LICENSE_AUTHORIZATION=BUILT_IN
 echo OTA_BOOT_STATE_SERVICE=YES
 echo TARGET_OVERLAY_PREPARED=YES
 

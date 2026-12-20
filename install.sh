@@ -5,9 +5,9 @@ umask 077
 
 MODE=${1:---install-first-time}
 N=aw1000_ultra_woobz_wrt_24_10_8
-ZIP_NAME=aw1000_ultra_woobz_wrt_24_10_8_universal_rc1
+ZIP_NAME=aw1000_ultra_woobz_wrt_24_10_8_rc1_ota_fix1
 URL=https://github.com/WoobZ-WRT/WoobZ-WRT-24.10.8/releases/download/v24.10.8-universal-rc1
-ZIP_SHA=2f298a7d52ec9582761d04a28c6adc30e11b36ae93566d9503a8331b6aea521f
+ZIP_SHA=10b7358414f7cec42940f6e5ccf60cdbf2f963dde2ee39f6499995585f310297
 
 fail() {
     echo "ERROR=$*"
@@ -22,6 +22,16 @@ AUTH_TOKEN=${2:-}
 AUTH_DOH=0
 
 auth_validate_token() {
+    if [ -z "$AUTH_TOKEN" ]; then
+        echo
+        printf 'Masukkan token pembelian: ' >&2
+
+        IFS= read -r AUTH_TOKEN ||
+            fail AUTHORIZATION_REQUIRED
+
+        echo
+    fi
+
     [ "${#AUTH_TOKEN}" -eq 43 ] ||
         fail AUTHORIZATION_REQUIRED
 
@@ -88,9 +98,11 @@ auth_download_firmware() {
             --connect-timeout 15 \
             --max-time 900 \
             -X POST \
+            -H "X-WoobZ-Install-Mode: $MODE" \
+            -D "$D/rc1-response.headers" \
             -o "$ZIP_NAME.zip" \
             -w '%{http_code}' \
-            "$AUTH_URL/v1/download"
+            "$AUTH_URL/v1/rc1-ota/download"
     ); then
         unset AUTH_TOKEN
         fail AUTHORIZED_DOWNLOAD_CONNECTION_FAILED
@@ -101,6 +113,28 @@ auth_download_firmware() {
     case "$AUTH_HTTP" in
         200)
             echo BUYER_AUTHORIZATION=PASS
+
+            if [ "$MODE" = --install-first-time ]; then
+                OTA_TOKEN=$(awk '
+                    tolower($1)=="x-woobz-ota-token:" {
+                        sub(/\r$/, "", $2)
+                        print $2
+                    }
+                ' "$D/rc1-response.headers")
+
+                [ "${#OTA_TOKEN}" -eq 43 ] ||
+                    fail OTA_GRANT_MISSING
+
+                case "$OTA_TOKEN" in
+                    *[!A-Za-z0-9_-]*)
+                        fail INVALID_OTA_GRANT
+                        ;;
+                esac
+
+                echo OTA_GRANT_RECEIVED=YES
+            fi
+
+            rm -f "$D/rc1-response.headers"
             ;;
         401|403)
             fail BUYER_AUTHORIZATION_DENIED
@@ -124,7 +158,7 @@ tr '\000' '\n' </proc/device-tree/compatible |
     grep -qx telstra,meteor2 ||
     fail UNSUPPORTED_DEVICE
 
-for C in curl unzip gzip sha256sum hexdump dd awk sed grep cut wc sync df mktemp cat chmod mkdir rmdir rm mv touch tr id reboot; do
+for C in ln curl unzip gzip sha256sum hexdump dd awk sed grep cut wc sync df mktemp cat chmod mkdir rmdir rm mv touch tr id reboot; do
     command -v "$C" >/dev/null 2>&1 ||
         fail "MISSING_COMMAND=$C"
 done
@@ -215,7 +249,43 @@ if [ -z "$M" ]; then
         $3==dev { found=1 }
         END { exit !found }
     ' /proc/self/mountinfo; then
-        fail USERDATA_ALREADY_MOUNTED_UNSUPPORTED
+
+        ACTIVE_OVERLAY_SLOT=
+        ACTIVE_OVERLAY_ROOT=
+
+        for ARG in $(cat /proc/cmdline); do
+            case "$ARG" in
+                bootslot=*) ACTIVE_OVERLAY_SLOT=${ARG#bootslot=} ;;
+                root=*) ACTIVE_OVERLAY_ROOT=${ARG#root=} ;;
+            esac
+        done
+
+        case "$ACTIVE_OVERLAY_SLOT:$ACTIVE_OVERLAY_ROOT" in
+            a:/dev/mmcblk0p28|b:/dev/mmcblk0p41) ;;
+            *) fail INVALID_ACTIVE_OVERLAY_SLOT ;;
+        esac
+
+        EXPECTED_OVERLAY="/woobz-slot-$ACTIVE_OVERLAY_SLOT-release1"
+
+        awk -v dev="$MM" -v root="$EXPECTED_OVERLAY" '
+            $3==dev {
+                total++
+                if ($4==root &&
+                    $5=="/overlay" &&
+                    $6 ~ /(^|,)rw(,|$)/ &&
+                    $0 ~ / - ext4 \/dev\/mmcblk0p50 rw(,|$)/) {
+                    valid++
+                }
+            }
+            END { exit !(total==1 && valid==1) }
+        ' /proc/self/mountinfo ||
+            fail USERDATA_ALREADY_MOUNTED_UNSUPPORTED
+
+        [ "$(cat "$US/ro")" = 0 ] ||
+            fail ACTIVE_USERDATA_NOT_WRITABLE
+
+        echo "ACTIVE_OVERLAY_SLOT=$ACTIVE_OVERLAY_SLOT"
+        echo ACTIVE_OVERLAY_LAYOUT=PASS
     fi
 
     for C in mount umount blkid; do
@@ -575,10 +645,111 @@ echo FLASH_VERIFY=PASS
 verify_slot
 check_reset_path
 
+NEXT=$(mktemp -d "$M/.woobz-rc1-overlay.XXXXXX")
+
+mkdir -p \
+    "$NEXT/upper/usr/libexec/woobz/rc2" \
+    "$NEXT/upper/etc/init.d" \
+    "$NEXT/upper/etc/rc.d" \
+    "$NEXT/work"
+
+chmod 755 \
+    "$NEXT" \
+    "$NEXT/upper" \
+    "$NEXT/work" \
+    "$NEXT/upper/usr" \
+    "$NEXT/upper/usr/libexec" \
+    "$NEXT/upper/usr/libexec/woobz" \
+    "$NEXT/upper/etc" \
+    "$NEXT/upper/etc/init.d" \
+    "$NEXT/upper/etc/rc.d"
+
+R="$NEXT/upper/usr/libexec/woobz/rc2"
+
+chmod 700 "$R"
+
+printf '%s' "$OTA_TOKEN" > "$R/rc2-token"
+
+printf '%s\n' RC2_SAME_SLOT_AUTHORIZED \
+    > "$R/rc2-arm"
+
+chmod 600 "$R/rc2-token" "$R/rc2-arm"
+
+unset OTA_TOKEN
+
+cat > "$NEXT/upper/etc/init.d/woobz-ota-state" <<'INIT'
+#!/bin/sh /etc/rc.common
+
+START=11
+
+start() {
+    [ "$(cat /etc/woobz/ota/build)" = 1500 ] ||
+        return 0
+
+    umask 077
+
+    D=/tmp/woobz-ota-state
+
+    [ ! -L "$D" ] || return 1
+
+    mkdir -p "$D" || return 1
+
+    chmod 700 "$D" || return 1
+
+    [ ! -L "$D/state" ] || return 1
+
+    if [ ! -e "$D/state" ]; then
+        echo IDLE > "$D/state"
+    fi
+}
+INIT
+
+chmod 755 "$NEXT/upper/etc/init.d/woobz-ota-state"
+
+ln -s ../init.d/woobz-ota-state \
+    "$NEXT/upper/etc/rc.d/S11woobz-ota-state"
+
+sh -n "$NEXT/upper/etc/init.d/woobz-ota-state"
+
+check_reset_path
+
+verify_slot
+
+sync
+
+PREVIOUS=
+
 if [ -e "$DRESET" ]; then
-    touch "$DRESET/.woobz-reset-pending"
-    sync
+    PREVIOUS=$(mktemp -d \
+        "$M/.woobz-previous-slot-$TARGET.XXXXXX")
+
+    rmdir "$PREVIOUS"
+
+    mv "$DRESET" "$PREVIOUS" ||
+        fail PREVIOUS_OVERLAY_BACKUP_FAILED
+
+    chmod 700 "$PREVIOUS"
 fi
+
+if ! mv "$NEXT" "$DRESET"; then
+    if [ -n "$PREVIOUS" ]; then
+        mv "$PREVIOUS" "$DRESET" || true
+    fi
+
+    fail OTA_OVERLAY_PROVISION_FAILED
+fi
+
+test ! -e "$DRESET/.woobz-reset-pending" ||
+    fail UNEXPECTED_RESET_MARKER
+
+test "$(wc -c < "$DRESET/upper/usr/libexec/woobz/rc2/rc2-token")" \
+    = 43
+
+sync
+
+echo OTA_TOKEN_PROVISIONED=YES
+echo OTA_BOOT_STATE_SERVICE=YES
+echo TARGET_OVERLAY_PREPARED=YES
 
 echo CLEAN_INSTALL_PREPARED=YES
 

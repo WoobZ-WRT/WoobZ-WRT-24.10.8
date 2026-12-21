@@ -5,9 +5,9 @@ umask 077
 
 MODE=${1:---install-first-time}
 N=aw1000_ultra_woobz_wrt_24_10_8
-ZIP_NAME=aw1000_ultra_woobz_wrt_24_10_8_rc1_ota_restored
+ZIP_NAME=aw1000_ultra_woobz_wrt_24_10_8_rc1_ota_dns_fix
 URL=https://github.com/WoobZ-WRT/WoobZ-WRT-24.10.8/releases/download/v24.10.8-universal-rc1
-ZIP_SHA=dea4a23a2d7adf4e1ff5ea1c2d8a683d8610737d1acbf84d51bfd6f730250108
+ZIP_SHA=90d6f5922d5210122226871238c161ed03104b79648b2defe92440e5a840e0ed
 
 fail() {
     echo "ERROR=$*"
@@ -75,7 +75,7 @@ auth_download_firmware() {
             -X POST \
             -o "$ZIP_NAME.zip" \
             -w '%{http_code}' \
-            "$AUTH_URL/v1/rc1-open/download"
+            "$AUTH_URL/v1/rc1-open-v2/download"
     ) || fail FIRMWARE_DOWNLOAD_FAILED
 
     [ "$AUTH_HTTP" = 200 ] ||

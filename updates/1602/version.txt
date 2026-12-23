@@ -1,0 +1,2 @@
+WoobZ-WRT mt6890-meteor2 24.10.8 6.6.144 1602
+NONE

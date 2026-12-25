@@ -5,9 +5,9 @@ umask 077
 
 MODE=${1:---install-first-time}
 N=aw1000_ultra_woobz_wrt_24_10_8
-ZIP_NAME=aw1000_ultra_woobz_wrt_r16_rc3_1602_universal_permanent
+ZIP_NAME=aw1000_ultra_woobz_wrt_r16_rc3_1602_permanent_fixed
 URL=https://github.com/WoobZ-WRT/WoobZ-WRT-24.10.8/releases/download/v24.10.8-universal-rc1
-ZIP_SHA=1cff29c234cfe2b5e9f0f81114edd9ed7d5beeb51b6e9b6a9381a63bc64e4253
+ZIP_SHA=d0ecc86e4c850bcb72cf04ccc65a426c84ada1c4addf7366b090e97d620e30ce
 
 fail() {
     echo "ERROR=$*"

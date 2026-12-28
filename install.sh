@@ -7,7 +7,7 @@ MODE=${1:---install-first-time}
 N=aw1000_ultra_woobz_wrt_24_10_8
 ZIP_NAME=aw1000_ultra_woobz_wrt_r16_rc3_1602_permanent_fixed
 URL=https://github.com/WoobZ-WRT/WoobZ-WRT-24.10.8/releases/download/v24.10.8-universal-rc1
-ZIP_SHA=d0ecc86e4c850bcb72cf04ccc65a426c84ada1c4addf7366b090e97d620e30ce
+ZIP_SHA=eab3fdfb8c1c38300f7b42200803b5aa81fb681c74725c4890e4c92bd9e0c836
 
 fail() {
     echo "ERROR=$*"
@@ -75,7 +75,7 @@ auth_download_firmware() {
             -X POST \
             -o "$ZIP_NAME.zip" \
             -w '%{http_code}' \
-            "$AUTH_URL/v1/rc1-open-v3/download"
+            "$AUTH_URL/v1/rc1-open-v3-ota-v2/download"
     ) || fail FIRMWARE_DOWNLOAD_FAILED
 
     [ "$AUTH_HTTP" = 200 ] ||

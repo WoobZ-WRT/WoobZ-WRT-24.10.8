@@ -1,2 +1,19 @@
 WoobZ-WRT mt6890-meteor2 24.10.8 6.6.144 1602
-NONE
+1603 R16-RC4
+78caa6a2e4ea113b4d9b712594c3343c73f7f3c802f31c4c1c7c578388f16d90
+WoobZ-WRT R16-RC4
+Build 1603 - Release Candidate
+
+- MWAN3 native nftables 3.6.12-r1-woobz3
+- Improved startup and hotplug recovery
+- IPv4 and IPv6 routing backstop protection
+- Technology 5G SA fallback improvement
+- Persistent Set IMEI
+- Shutdown menu with confirmation
+- Installer preflight, backup and rollback
+- No kernel replacement
+- No firmware flashing
+
+Requires R16-RC3 build 1602.
+Requires Light OTA signing key V2 migration.
+Physical dual-WAN failover validation is pending.

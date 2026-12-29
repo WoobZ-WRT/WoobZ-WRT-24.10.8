@@ -1,16 +1,2 @@
 WoobZ-WRT mt6890-meteor2 24.10.8 6.6.144 1603
-1604 R16-RC5
-f3dd48f8a6d7e2ae51574191741bad0f6a3ab9c39c76ff7629e296d678eb7fab
-
-WoobZ-WRT R16-RC5
-Build 1604 - RC4 Maintenance Update
-
-- Corrected permissions and ownership of RC4 components.
-- Restored access to the Shutdown web interface.
-- Proper modem and IMEI component permissions.
-- Existing MWAN3 installation preserved.
-- No network restart required.
-- No RPCD restart required.
-- No kernel replacement or firmware flashing.
-
-Requires R16-RC4 build 1603 and a valid Permanent License.
+NONE

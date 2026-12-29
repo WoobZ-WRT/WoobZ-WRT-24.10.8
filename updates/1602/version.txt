@@ -1,8 +1,9 @@
 WoobZ-WRT mt6890-meteor2 24.10.8 6.6.144 1602
-1603 R16-RC4
-ed77f6c1936619e7b38ad082853a2ea44c116fb3da8f981338b56c0a6f8c3705
+1604 R16-RC4
+f3dd48f8a6d7e2ae51574191741bad0f6a3ab9c39c76ff7629e296d678eb7fab
+
 WoobZ-WRT R16-RC4
-Build 1603
+Build 1604
 OpenWrt 24.10.8 | Linux 6.6.144
 
 MULTI-WAN CONNECTIVITY
@@ -30,6 +31,17 @@ SECURE LIGHT OTA
 
 UPDATE REQUIREMENTS
 
-R16-RC3 build 1602 with Light OTA V2 and a valid Permanent License.
+R16-RC3 build 1602 or R16-RC4 build 1603 with Light OTA V2 and a valid Permanent License.
 
 Physical dual-WAN failover validation is pending.
+
+MAINTENANCE IMPROVEMENTS - BUILD 1604
+
+- Corrected Shutdown web interface permissions.
+- Corrected system component ownership.
+- Improved RPC reload handling to preserve login sessions.
+- Native MWAN3 startup improvements retained.
+- Full RC4 installation for RC3 build 1602.
+- Permissions-only maintenance for RC4 build 1603.
+- No MWAN3 reinstall required for existing RC4 users.
+

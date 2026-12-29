@@ -7,7 +7,7 @@ MODE=${1:---install-first-time}
 N=aw1000_ultra_woobz_wrt_24_10_8
 ZIP_NAME=aw1000_ultra_woobz_wrt_r16_rc3_1602_permanent_fixed
 URL=https://github.com/WoobZ-WRT/WoobZ-WRT-24.10.8/releases/download/v24.10.8-universal-rc1
-ZIP_SHA=eab3fdfb8c1c38300f7b42200803b5aa81fb681c74725c4890e4c92bd9e0c836
+ZIP_SHA=f85b5fe13987be38a217f682a19d84d647feb8206d77d2c4d7437090e579aa3d
 
 fail() {
     echo "ERROR=$*"

@@ -1,2 +1,6 @@
 WoobZ-WRT mt6890-meteor2 24.10.8 6.6.144 1603
-NONE
+1604 R16-RC5
+4f4fcf3e622e061719a9c6cb15b58ce7202b7215342989c571bff98377ac4174
+WoobZ-WRT 24.10.8 R16-RC5 (Build 1604)
+- Bridge Installer upgrade dari R16-RC4 (1603) ke R16-RC5 (1604)
+- Jangan matikan daya selama proses unduh & instalasi

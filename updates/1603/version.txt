@@ -1,1 +1,24 @@
-NONE
+WoobZ-WRT mt6890-meteor2 24.10.8 6.6.144 1603
+1604 R16-RC5
+ba717b161b898c26e3d405e849566fbb82ee21c08385a68580002d3411b395fb
+WoobZ-WRT R16-RC5
+Build 1604
+OpenWrt 24.10.8 | Linux 6.6.144
+
+TRAFFIC & BANDWIDTH MONITORING
+• Integrated Bandix 0.12.12-r1 for bandwidth and traffic monitoring.
+
+NETWORK & HARDWARE IMPROVEMENTS
+• Added native USB Tethering support.
+• Added Red WAN support.
+• Added LED status support.
+
+HYBRID LIGHT / FULL OTA
+• Introduced Hybrid Light/Full OTA update architecture.
+• Supports upgrade from R16-RC4 (Build 1603) via Light/Bridge OTA.
+• Ed25519 signature and SHA256 integrity verification.
+• No manual password required.
+
+UPDATE REQUIREMENTS
+R16-RC4 Build 1603 with Light OTA V2 and a valid Permanent License.
+Maintain stable power and internet connection during installation.
